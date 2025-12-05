@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package mangahub;
+
+// go_package: module/path;package_name
+option go_package = "mangahub/proto;mangahubpb";
+
+service MangaService {
+  rpc GetManga (GetMangaRequest) returns (GetMangaResponse);
+  rpc SearchManga (SearchMangaRequest) returns (SearchMangaResponse);
+  rpc UpdateProgress (UpdateProgressRequest) returns (UpdateProgressResponse);
+}
+
+message Manga {
+  string id = 1;
+  string title = 2;
+  string author = 3;
+  string genres_json = 4;  // cùng kiểu với cột genres trong DB
+  string status = 5;
+  int32 total_chapters = 6;
+  string description = 7;
+}
+
+message GetMangaRequest {
+  string id = 1;
+}
+
+message GetMangaResponse {
+  Manga manga = 1;
+}
+
+message SearchMangaRequest {
+  string query = 1;
+}
+
+message SearchMangaResponse {
+  repeated Manga manga = 1;
+}
+
+message UpdateProgressRequest {
+  string user_id = 1;
+  string manga_id = 2;
+  int32 current_chapter = 3;
+  string status = 4;
+}
+
+message UpdateProgressResponse {
+  bool success = 1;
+}

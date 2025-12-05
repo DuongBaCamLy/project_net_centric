@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+  <body>
+    <h2>WebSocket Chat Test</h2>
+    <input id="msg" placeholder="Type message..." />
+    <button onclick="sendMsg()">Send</button>
+    <pre id="log"></pre>
+
+    <script>
+      const log = document.getElementById("log");
+      const ws = new WebSocket("ws://localhost:8082/ws");
+
+      ws.onopen = () => {
+        log.textContent += "Connected\n";
+      };
+
+      ws.onmessage = (event) => {
+        log.textContent += "Received: " + event.data + "\n";
+      };
+
+      ws.onclose = () => {
+        log.textContent += "Disconnected\n";
+      };
+
+      function sendMsg() {
+        const text = document.getElementById("msg").value;
+        ws.send(text);
+        document.getElementById("msg").value = "";
+      }
+    </script>
+  </body>
+</html>
