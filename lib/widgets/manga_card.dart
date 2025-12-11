@@ -5,7 +5,17 @@ class MangaCard extends StatelessWidget {
   final Manga manga;
   final VoidCallback? onTap;
 
-  const MangaCard({super.key, required this.manga, this.onTap});
+  // NEW
+  final bool isFollowed;
+  final VoidCallback? onFollow;
+
+  const MangaCard({
+    super.key,
+    required this.manga,
+    this.onTap,
+    this.isFollowed = false,
+    this.onFollow,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +55,11 @@ class MangaCard extends StatelessWidget {
                   Text('Status: ${manga.status}'),
                 ],
               ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: onFollow,
+              child: Text(isFollowed ? 'Following' : 'Follow'),
             ),
           ],
         ),

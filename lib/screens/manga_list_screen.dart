@@ -18,10 +18,13 @@ class MangaListScreen extends StatefulWidget {
 
 class _MangaListScreenState extends State<MangaListScreen> {
   final MangaService _mangaService = MangaService();
+
   List<Manga> _mangaList = [];
+  Set<String> _followedIds = {};
   bool _isLoading = true;
   String? _error;
 
+  // ✅ CHỈ MỘT HÀM _loadManga – phiên bản đã sửa
   Future<void> _loadManga() async {
     setState(() {
       _isLoading = true;
@@ -32,18 +35,36 @@ class _MangaListScreenState extends State<MangaListScreen> {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('jwt_token');
 
+      // 1) Luôn cố gắng load danh sách manga trước
       final list = await _mangaService.getMangaList(token: token);
+
+      // 2) Thử load library, nếu lỗi thì bỏ qua – chỉ log, không phá UI
+      Set<String> followedIds = {};
+      try {
+        final myLibrary = await _mangaService.getMyLibrary(token: token);
+        followedIds = myLibrary.map((m) => m.id).toSet();
+      } catch (e) {
+        // Chỉ in log cho biết, không set _error
+        // ignore: avoid_print
+        print('getMyLibrary failed: $e');
+      }
+
+      if (!mounted) return;
       setState(() {
         _mangaList = list;
+        _followedIds = followedIds;
       });
+      
+      print('Loaded manga: ${_mangaList.map((m) => m.id).toList()}');
+
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = 'Failed to load manga list';
+        _error = 'Failed to load manga list\n$e';
       });
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (!mounted) return;
+      setState(() => _isLoading = false);
     }
   }
 
@@ -51,6 +72,33 @@ class _MangaListScreenState extends State<MangaListScreen> {
   void initState() {
     super.initState();
     _loadManga();
+  }
+
+  // ✅ Hàm _followManga nằm TRONG class
+  Future<void> _followManga(Manga manga) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token');
+
+      print('FOLLOW ID: ${manga.id}');   
+      print('TOKEN: $token');
+
+      await _mangaService.followManga(manga.id, token: token);
+
+      if (!mounted) return;
+      setState(() {
+        _followedIds.add(manga.id);
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Added "${manga.title}" to your library')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to follow manga')),
+      );
+    }
   }
 
   void _openDetail(Manga manga) {
@@ -108,9 +156,7 @@ class _MangaListScreenState extends State<MangaListScreen> {
           ),
         ],
       ),
-
       backgroundColor: const Color(0xFFF5ECF7),
-
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: _isLoading
@@ -122,8 +168,12 @@ class _MangaListScreenState extends State<MangaListScreen> {
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final manga = _mangaList[index];
+                      final isFollowed = _followedIds.contains(manga.id);
+
                       return MangaCard(
                         manga: manga,
+                        isFollowed: isFollowed,
+                        onFollow: () => _followManga(manga),
                         onTap: () => _openDetail(manga),
                       );
                     },

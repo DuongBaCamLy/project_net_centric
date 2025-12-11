@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"log"
 	"sync"
+	"mangahub/pkg/models"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -54,7 +55,7 @@ func GetDB() *sql.DB {
 	return db
 }
 
-// createTables tạo 3 bảng chính: users, manga, user_progress
+// createTables tạo 4 bảng: users, manga, user_progress, user_library
 func createTables(db *sql.DB) error {
 	createUsersTable := `
 	CREATE TABLE IF NOT EXISTS users (
@@ -90,10 +91,23 @@ func createTables(db *sql.DB) error {
 	);
 	`
 
+	// BẢNG MỚI: lưu manga mà user đã theo dõi (follow)
+	createUserLibraryTable := `
+	CREATE TABLE IF NOT EXISTS user_library (
+		user_id TEXT,
+		manga_id TEXT,
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (user_id, manga_id),
+		FOREIGN KEY (user_id) REFERENCES users(id),
+		FOREIGN KEY (manga_id) REFERENCES manga(id)
+	);
+	`
+
 	stmts := []string{
 		createUsersTable,
 		createMangaTable,
 		createUserProgressTable,
+		createUserLibraryTable,
 	}
 
 	for _, stmt := range stmts {
@@ -104,8 +118,8 @@ func createTables(db *sql.DB) error {
 
 	return nil
 }
+
 func seedManga(db *sql.DB) error {
-	// Nếu đã có dữ liệu thì không seed nữa
 	var count int
 	err := db.QueryRow(`SELECT COUNT(*) FROM manga`).Scan(&count)
 	if err != nil {
@@ -116,7 +130,6 @@ func seedManga(db *sql.DB) error {
 		return nil
 	}
 
-	// Seed một vài manga mẫu
 	sample := []struct {
 		id            string
 		title         string
@@ -159,13 +172,65 @@ func seedManga(db *sql.DB) error {
 		_, err := db.Exec(
 			`INSERT INTO manga (id, title, author, genres, status, total_chapters, description)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			m.id, m.title, m.author, m.genresJSON, m.status, m.totalChapters, m.description,
+			m.id,
+			m.title,
+			m.author,
+			m.genresJSON,
+			m.status,
+			m.totalChapters,
+			m.description,
 		)
 		if err != nil {
 			return err
 		}
 	}
 
-	return nil
+	return nil	
 }
 
+func AddToLibrary(userID, mangaID string) error {
+    _, err := db.Exec(`
+        INSERT OR IGNORE INTO user_library (user_id, manga_id)
+        VALUES (?, ?)
+    `, userID, mangaID)
+    return err
+}
+
+// Lấy danh sách manga mà user đã follow
+func GetUserLibraryMangas(userID string) ([]models.Manga, error) {
+    rows, err := db.Query(`
+        SELECT m.id, m.title, m.author, m.genres, m.status, m.total_chapters, m.description
+        FROM user_library ul
+        JOIN manga m ON ul.manga_id = m.id
+        WHERE ul.user_id = ?
+        ORDER BY ul.created_at DESC
+    `, userID)
+    if err != nil {
+        return nil, err
+    }
+    defer rows.Close()
+
+    var result []models.Manga
+    for rows.Next() {
+        var m models.Manga
+        // 👇 nhớ scan đúng thứ tự field trong struct Manga của bạn
+        if err := rows.Scan(
+            &m.ID,
+            &m.Title,
+            &m.Author,
+            &m.GenresJSON,
+            &m.Status,
+            &m.TotalChapters,
+            &m.Description,
+        ); err != nil {
+            return nil, err
+        }
+        result = append(result, m)
+    }
+
+    if err := rows.Err(); err != nil {
+        return nil, err
+    }
+
+    return result, nil
+}

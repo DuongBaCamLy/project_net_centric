@@ -1,11 +1,10 @@
 // lib/screens/my_library_screen.dart
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../api/user_service.dart';
-import '../models/library_item.dart';
-import '../widgets/manga_card.dart';
 import '../api/manga_service.dart';
 import '../models/manga.dart';
+import '../widgets/manga_card.dart';
 import 'manga_detail_screen.dart';
 
 class MyLibraryScreen extends StatefulWidget {
@@ -16,12 +15,11 @@ class MyLibraryScreen extends StatefulWidget {
 }
 
 class _MyLibraryScreenState extends State<MyLibraryScreen> {
-  final UserService _userService = UserService();
   final MangaService _mangaService = MangaService();
 
   bool _isLoading = true;
   String? _error;
-  List<LibraryItem> _items = [];
+  List<Manga> _library = [];
 
   @override
   void initState() {
@@ -36,10 +34,14 @@ class _MyLibraryScreenState extends State<MyLibraryScreen> {
     });
 
     try {
-      final items = await _userService.getMyLibrary();
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token');
+
+      final mangas = await _mangaService.getMyLibrary(token: token);
+
       if (!mounted) return;
       setState(() {
-        _items = items;
+        _library = mangas;
       });
     } catch (e) {
       if (!mounted) return;
@@ -52,26 +54,12 @@ class _MyLibraryScreenState extends State<MyLibraryScreen> {
     }
   }
 
-  Future<void> _openManga(LibraryItem item) async {
-    // optional: load manga detail rồi đẩy sang MangaDetailScreen
-    try {
-      setState(() => _isLoading = true);
-      final manga = await _mangaService.getMangaById(item.mangaId);
-      if (!mounted) return;
-      setState(() => _isLoading = false);
-
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => MangaDetailScreen(manga: manga),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to open manga detail')),
-      );
-    }
+  void _openManga(Manga manga) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MangaDetailScreen(manga: manga),
+      ),
+    );
   }
 
   @override
@@ -96,7 +84,7 @@ class _MyLibraryScreenState extends State<MyLibraryScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? Center(child: Text(_error!))
-              : _items.isEmpty
+              : _library.isEmpty
                   ? const Center(
                       child: Text(
                         'Your library is empty.\nStart reading some manga!',
@@ -105,46 +93,16 @@ class _MyLibraryScreenState extends State<MyLibraryScreen> {
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.all(16),
-                      itemCount: _items.length,
+                      itemCount: _library.length,
                       separatorBuilder: (_, __) =>
                           const SizedBox(height: 12),
                       itemBuilder: (context, index) {
-                        final item = _items[index];
+                        final manga = _library[index];
 
-                        // Dùng MangaCard cho đẹp – convert tạm thành Manga
-                        final fakeManga = Manga(
-                          id: item.mangaId,
-                          title: item.title,
-                          author: item.author,
-                          status: '',
-                          totalChapters: item.totalChapters ?? 0,
-                          description: 'No description available',
-                        );
-
-                        final progressText = item.totalChapters != null
-                            ? 'Chapter ${item.currentChapter} / ${item.totalChapters}'
-                            : 'Chapter ${item.currentChapter}';
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            MangaCard(
-                              manga: fakeManga,
-                              onTap: () => _openManga(item),
-                            ),
-                            const SizedBox(height: 4),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8.0),
-                              child: Text(
-                                progressText,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ),
-                          ],
+                        return MangaCard(
+                          manga: manga,
+                          isFollowed: true,
+                          onTap: () => _openManga(manga),
                         );
                       },
                     ),
